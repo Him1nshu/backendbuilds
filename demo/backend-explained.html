@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Backend Architecture — Full Notes</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      font-size: 15px;
+      line-height: 1.7;
+      color: #1a1a1a;
+      background: #fff;
+      padding: 48px 64px;
+      max-width: 960px;
+      margin: 0 auto;
+    }
+    h1 { font-size: 2rem; color: #111; margin-bottom: 6px; }
+    h2 { font-size: 1.35rem; color: #1a3a5c; margin-top: 40px; margin-bottom: 10px; border-left: 4px solid #3b82f6; padding-left: 12px; }
+    h3 { font-size: 1.05rem; color: #374151; margin-top: 24px; margin-bottom: 6px; }
+    p { margin-bottom: 12px; }
+    code {
+      font-family: 'Consolas', 'Courier New', monospace;
+      background: #f3f4f6;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 0.88em;
+      color: #b91c1c;
+    }
+    pre {
+      background: #1e293b;
+      color: #e2e8f0;
+      padding: 18px 20px;
+      border-radius: 8px;
+      overflow-x: auto;
+      font-size: 0.85em;
+      margin: 14px 0 18px;
+      line-height: 1.6;
+      font-family: 'Consolas', 'Courier New', monospace;
+    }
+    pre .comment { color: #94a3b8; }
+    pre .keyword { color: #93c5fd; }
+    pre .string { color: #86efac; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 16px 0 20px;
+    }
+    th {
+      background: #1e3a5f;
+      color: #fff;
+      padding: 10px 14px;
+      text-align: left;
+      font-size: 0.9em;
+    }
+    td {
+      padding: 9px 14px;
+      border-bottom: 1px solid #e5e7eb;
+      font-size: 0.92em;
+    }
+    tr:nth-child(even) td { background: #f9fafb; }
+    .subtitle { color: #6b7280; margin-bottom: 32px; font-size: 0.95em; }
+    .box {
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+    .warn {
+      background: #fef9c3;
+      border: 1px solid #fde047;
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+    .danger {
+      background: #fef2f2;
+      border: 1px solid #fca5a5;
+      border-radius: 8px;
+      padding: 14px 18px;
+      margin: 16px 0;
+    }
+    hr { border: none; border-top: 1px solid #e5e7eb; margin: 36px 0; }
+    ul { padding-left: 22px; margin-bottom: 12px; }
+    li { margin-bottom: 5px; }
+    .flow {
+      background: #f8fafc;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 18px 20px;
+      font-family: 'Consolas', 'Courier New', monospace;
+      font-size: 0.83em;
+      line-height: 1.8;
+      margin: 14px 0;
+      white-space: pre;
+    }
+    @media print {
+      body { padding: 24px 32px; }
+      pre { break-inside: avoid; }
+      h2 { break-before: auto; }
+    }
+  </style>
+</head>
+<body>
+
+<h1>Backend Architecture — Full Notes</h1>
+<p class="subtitle">Node.js · Express · MongoDB · JWT · Middleware · MVC Pattern</p>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>1. What You Built</h2>
+<p>
+  A <strong>REST API backend</strong> for a social-media-style app where users can register and create posts.
+  It follows the <strong>MVC pattern</strong> (Model → Controller → Route) and uses:
+</p>
+<ul>
+  <li><strong>Node.js</strong> — runtime (JavaScript outside the browser)</li>
+  <li><strong>Express</strong> — web framework (handles HTTP requests/responses)</li>
+  <li><strong>MongoDB Atlas</strong> — cloud database (stores users and posts)</li>
+  <li><strong>Mongoose</strong> — connects your code to MongoDB cleanly</li>
+  <li><strong>JWT</strong> — proves who a user is without storing sessions</li>
+  <li><strong>dotenv</strong> — keeps secrets (passwords, keys) out of your code</li>
+  <li><strong>cookie-parser</strong> — reads cookies attached to incoming requests</li>
+</ul>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>2. Project Structure</h2>
+<div class="flow">backend/
+├── .env                    ← secrets (never commit to git)
+├── package.json            ← project config + dependencies
+├── server.js               ← entry point (boots the app)
+└── src/
+    ├── app.js              ← Express app setup
+    ├── db/
+    │   └── db.js           ← MongoDB connection
+    ├── models/
+    │   ├── user.js         ← User schema
+    │   └── post.js         ← Post schema
+    ├── routes/
+    │   ├── authroute.js    ← URL map for /api/auth
+    │   └── postroute.js    ← URL map for /api/posts
+    └── controllers/
+        ├── authcontrol.js  ← register logic
+        └── postcontrol.js  ← create post logic</div>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>3. server.js vs app.js — Why Two Files?</h2>
+<p>This is the most important architectural decision in your project.</p>
+
+<h3>server.js — the entry point</h3>
+<pre>require('dotenv').config();         <span class="comment">// load .env first</span>
+const app = require('./src/app.js');
+const connectDB = require('./src/db/db.js');
+
+connectDB();                         <span class="comment">// connect to MongoDB</span>
+app.listen(3000, () => {
+  console.log('Server running on port 3000');
+});</pre>
+
+<h3>app.js — the Express app</h3>
+<pre>const express = require('express');
+const authroutes = require('./routes/authroute.js');
+const postroutes = require('./routes/postroute.js');
+const cookieParser = require('cookie-parser');
+
+const app = express();
+app.use(express.json());     <span class="comment">// middleware: parse JSON bodies</span>
+app.use(cookieParser());     <span class="comment">// middleware: parse cookies</span>
+
+app.use('/api/auth', authroutes);
+app.use('/api/posts', postroutes);
+
+module.exports = app;</pre>
+
+<div class="box">
+  <strong>Why split them?</strong><br/>
+  <code>app.js</code> defines <em>what the app does</em>. <code>server.js</code> defines <em>how it runs</em> (port, DB connection).
+  This means you can import <code>app.js</code> in tests without actually starting a server or hitting a real database.
+  Clean separation of concerns.
+</div>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>4. db/db.js — Database Connection</h2>
+<pre>const mongoose = require('mongoose');
+
+const connectDB = async () => {
+  try {
+    await mongoose.connect(process.env.MONGO_URI);
+    console.log('MongoDB connected');
+  } catch (err) {
+    console.error(err.message);
+  }
+};
+
+module.exports = connectDB;</pre>
+
+<p>
+  Isolated into its own file so <code>server.js</code> stays clean.
+  <code>connectDB()</code> is called once at startup.
+  The URI comes from <code>.env</code> so your database password never lives in code.
+</p>
+
+<div class="flow">MongoDB Atlas (cloud) ←── Mongoose ←── db.js ←── server.js</div>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>5. Models — What Is a Schema?</h2>
+<p>
+  A <strong>model</strong> defines the shape of a document in MongoDB — what fields exist, their types, and rules.
+  Mongoose enforces these rules before anything hits the database.
+</p>
+
+<h3>models/user.js</h3>
+<pre>const mongoose = require('mongoose');
+
+const userSchema = new mongoose.Schema({
+  username: { type: String, required: true },
+  email:    { type: String, required: true, unique: true },
+  password: { type: String, required: true }
+});
+
+const User = mongoose.model('User', userSchema);
+module.exports = User;</pre>
+
+<h3>models/post.js</h3>
+<pre>const mongoose = require('mongoose');
+
+const postSchema = new mongoose.Schema({
+  title:   { type: String, required: true },
+  content: { type: String, required: true }
+  <span class="comment">// missing: author field linking to User</span>
+});
+
+const Post = mongoose.model('Post', postSchema);
+module.exports = Post;</pre>
+
+<div class="warn">
+  <strong>Missing:</strong> Your <code>post.js</code> has no <code>author</code> field yet.
+  You need <code>author: { type: mongoose.Schema.Types.ObjectId, ref: 'User' }</code>
+  to link each post to the user who created it.
+</div>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>6. Routes — The URL Map</h2>
+<p>Routes just map a URL + HTTP method to a controller function. They contain no logic.</p>
+
+<h3>routes/authroute.js</h3>
+<pre>const express = require('express');
+const router = express.Router();
+const authcontroller = require('../controllers/authcontrol.js');
+
+router.post('/register', authcontroller.registerUser);
+
+module.exports = router;</pre>
+
+<h3>routes/postroute.js</h3>
+<pre>const express = require('express');
+const router = express.Router();
+
+router.post('/create', (req, res) => {
+  res.send('Post created');   <span class="comment">// placeholder — not wired to controller yet</span>
+});
+
+module.exports = router;</pre>
+
+<table>
+  <tr><th>Route file</th><th>Prefix in app.js</th><th>Full URL</th><th>Method</th></tr>
+  <tr><td>authroute.js</td><td>/api/auth</td><td>/api/auth/register</td><td>POST</td></tr>
+  <tr><td>postroute.js</td><td>/api/posts</td><td>/api/posts/create</td><td>POST</td></tr>
+</table>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>7. Controllers — The Business Logic</h2>
+
+<h3>controllers/authcontrol.js</h3>
+<pre>const User = require('../models/user.js');
+const jwt = require('jsonwebtoken');
+
+async function registerUser(req, res) {
+  try {
+    const { username, email, password } = req.body;
+    const user = await User.create({ username, email, password });
+    const token = jwt.sign({ userId: user._id }, process.env.JWT_SECRET);
+    res.cookie('token', token);
+    res.status(201).json({ message: 'User registered successfully', user, token });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error' });
+  }
+}
+
+module.exports = { registerUser };</pre>
+
+<p><strong>What it does step by step:</strong></p>
+<ol style="padding-left:22px; margin-bottom:12px;">
+  <li>Pulls <code>username</code>, <code>email</code>, <code>password</code> from the request body</li>
+  <li>Creates a new User document in MongoDB</li>
+  <li>Creates a JWT token containing the user's <code>_id</code></li>
+  <li>Sets that token as a cookie (browser stores it automatically)</li>
+  <li>Sends back the user data and token as JSON</li>
+</ol>
+
+<h3>controllers/postcontrol.js</h3>
+<pre>const jwt = require('jsonwebtoken');
+const Post = require('../models/post.js');
+
+async function createPost(req, res) {
+  try {
+    const { title, content } = req.body;
+    const token = req.cookies.token;
+    if (!token) return res.status(401).json({ message: 'Unauthorized' });
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const post = await Post.create({ title, content, author: decoded.userId });
+    res.status(201).json({ message: 'Post created successfully', post });
+  } catch (error) {
+    res.status(500).json({ message: 'Server error' });
+  }
+}
+
+module.exports = { createPost };</pre>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>8. Middleware — The Most Important Concept</h2>
+
+<p>
+  Middleware is a <strong>function that runs between a request arriving and a response being sent</strong>.
+  Every request passes through a pipeline of functions in order.
+</p>
+
+<div class="flow">Request ──► Middleware 1 ──► Middleware 2 ──► Route Handler ──► Response
+             (parse JSON)    (check auth)     (your logic)</div>
+
+<p>Each middleware function receives three arguments:</p>
+<pre>function myMiddleware(req, res, next) {
+  <span class="comment">// req  = the incoming request</span>
+  <span class="comment">// res  = the outgoing response</span>
+  <span class="comment">// next = call this to pass control to the next function</span>
+
+  <span class="comment">// Option A: stop here and respond</span>
+  if (!something) return res.status(401).json({ message: 'Stop!' });
+
+  <span class="comment">// Option B: continue to the next middleware / route handler</span>
+  next();
+}</pre>
+
+<h3>Built-in Middleware You're Already Using</h3>
+<table>
+  <tr><th>Middleware</th><th>What it does</th><th>Without it</th></tr>
+  <tr><td><code>express.json()</code></td><td>Parses request body as JSON</td><td><code>req.body</code> is <code>undefined</code></td></tr>
+  <tr><td><code>cookieParser()</code></td><td>Parses Cookie header</td><td><code>req.cookies</code> is <code>undefined</code></td></tr>
+</table>
+
+<h3>Custom Auth Middleware (What You Should Add)</h3>
+<p>
+  Right now your JWT verification logic is copy-pasted inside the controller.
+  The right approach is a reusable <strong>middleware function</strong>:
+</p>
+
+<pre><span class="comment">// src/middleware/auth.js</span>
+const jwt = require('jsonwebtoken');
+
+function protect(req, res, next) {
+  const token = req.cookies.token;
+
+  if (!token) {
+    return res.status(401).json({ message: 'Unauthorized' });
+  }
+
+  try {
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    req.userId = decoded.userId;   <span class="comment">// attach userId to the request</span>
+    next();                         <span class="comment">// pass to the next handler</span>
+  } catch (err) {
+    return res.status(401).json({ message: 'Invalid token' });
+  }
+}
+
+module.exports = protect;</pre>
+
+<p>Then use it in your route — it runs <em>before</em> the controller:</p>
+<pre><span class="comment">// routes/postroute.js</span>
+const protect = require('../middleware/auth.js');
+const postcontroller = require('../controllers/postcontrol.js');
+
+router.post('/create', protect, postcontroller.createPost);
+<span class="comment">//                      ↑
+//              if token missing/invalid → 401, stops here
+//              if token valid → sets req.userId, calls next()</span></pre>
+
+<p>And your controller becomes clean — no auth logic:</p>
+<pre>async function createPost(req, res) {
+  const { title, content } = req.body;
+  const post = await Post.create({ title, content, author: req.userId });
+  res.status(201).json({ post });
+}</pre>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>9. JWT — How Authentication Works</h2>
+
+<p>
+  JWT (JSON Web Token) is a signed string that proves identity.
+  It has three parts separated by dots: <code>header.payload.signature</code>
+</p>
+
+<div class="flow">eyJhbGciOiJIUzI1NiJ9  .  eyJ1c2VySWQiOiIxMjMifQ  .  abc123signature
+     header (algorithm)         payload (your data)        signature</div>
+
+<ul>
+  <li>The server creates the token using <code>JWT_SECRET</code> and puts <code>userId</code> inside it</li>
+  <li>On future requests, the client sends the token back (via cookie in your case)</li>
+  <li>The server verifies the signature — if it was tampered with, verification fails</li>
+  <li>No database lookup needed to authenticate — the token is self-contained</li>
+</ul>
+
+<h3>Cookie vs Authorization Header</h3>
+<table>
+  <tr><th>Method</th><th>How it works</th><th>Best for</th></tr>
+  <tr><td>Cookie (your choice)</td><td>Browser sends automatically on every request</td><td>Browser-based web apps</td></tr>
+  <tr><td>Authorization Header</td><td>Client manually adds <code>Bearer &lt;token&gt;</code></td><td>Mobile apps, third-party API clients</td></tr>
+</table>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>10. The Full Request Flow</h2>
+
+<div class="flow">REGISTER:
+  Client ──POST /api/auth/register──►  express.json()  (parses body)
+                                    ──► cookieParser()  (parses cookies)
+                                    ──► authroute.js    (matches /register)
+                                    ──► authcontrol.registerUser()
+                                            → User.create() → MongoDB
+                                            → jwt.sign()    → token
+                                            → res.cookie()  → set cookie
+                                    ◄── 201 { user, token }
+
+CREATE POST:
+  Client ──POST /api/posts/create──►  express.json()
+     (cookie sent automatically)   ──► cookieParser()
+                                    ──► postroute.js    (matches /create)
+                                    ──► [protect middleware]
+                                            → read token from cookie
+                                            → jwt.verify() → decoded
+                                            → req.userId = decoded.userId
+                                            → next()
+                                    ──► postcontrol.createPost()
+                                            → Post.create() → MongoDB
+                                    ◄── 201 { post }</div>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>11. .env — Why It Exists</h2>
+<pre>MONGO_URI=mongodb+srv://user:password@cluster.mongodb.net/demo
+JWT_SECRET=f3514800368bed7c77635f33aa59a9b6076bdd24cfcbe2011a20e9aa90929b9a</pre>
+
+<ul>
+  <li>Keeps secrets out of code — never commit this file to git</li>
+  <li><code>require('dotenv').config()</code> loads it into <code>process.env</code></li>
+  <li>Must be the <strong>very first line</strong> in <code>server.js</code> — everything after depends on it</li>
+  <li>Add <code>.env</code> to your <code>.gitignore</code> file</li>
+</ul>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>12. What's Missing — Next Steps</h2>
+
+<table>
+  <tr><th>Missing</th><th>Why You Need It</th><th>Where to Add</th></tr>
+  <tr>
+    <td><code>author</code> field in post.js</td>
+    <td>No link between post and user right now</td>
+    <td>models/post.js</td>
+  </tr>
+  <tr>
+    <td>Auth middleware file</td>
+    <td>Avoid repeating JWT logic in every controller</td>
+    <td>src/middleware/auth.js</td>
+  </tr>
+  <tr>
+    <td>Wire postcontrol to postroute</td>
+    <td>Route currently returns a hardcoded string</td>
+    <td>routes/postroute.js</td>
+  </tr>
+  <tr>
+    <td>Password hashing (bcrypt)</td>
+    <td>Passwords stored as plain text — dangerous</td>
+    <td>authcontrol.js before User.create()</td>
+  </tr>
+  <tr>
+    <td>Login route</td>
+    <td>You have register but no way to log in again</td>
+    <td>authroute.js + authcontrol.js</td>
+  </tr>
+</table>
+
+<div class="danger">
+  <strong>Security issue:</strong> Passwords are currently stored as plain text in MongoDB.
+  Before going further, install <code>bcrypt</code> and hash the password before saving:
+  <br/><br/>
+  <code>const hashed = await bcrypt.hash(password, 10);</code><br/>
+  <code>const user = await User.create({ username, email, password: hashed });</code>
+</div>
+
+<hr/>
+
+<!-- ─────────────────────────────────────────── -->
+<h2>13. Glossary</h2>
+<table>
+  <tr><th>Term</th><th>What it means</th></tr>
+  <tr><td>REST API</td><td>A way to build web services using HTTP methods (GET, POST, PUT, DELETE)</td></tr>
+  <tr><td>MVC</td><td>Model-View-Controller — a pattern for separating data, logic, and routing</td></tr>
+  <tr><td>Middleware</td><td>A function that runs between request and response</td></tr>
+  <tr><td>JWT</td><td>JSON Web Token — a signed string used for authentication</td></tr>
+  <tr><td>Schema</td><td>A definition of the shape of data (what fields, what types, what rules)</td></tr>
+  <tr><td>ODM</td><td>Object Document Mapper — Mongoose translates JS objects to MongoDB documents</td></tr>
+  <tr><td>Cookie</td><td>A small piece of data the server sets on the browser; browser sends it on every request</td></tr>
+  <tr><td>dotenv</td><td>Loads .env file variables into process.env at startup</td></tr>
+  <tr><td>async/await</td><td>Cleaner way to write asynchronous code (waiting for DB, network calls)</td></tr>
+  <tr><td>module.exports</td><td>Makes a function/object available to other files via require()</td></tr>
+</table>
+
+<hr/>
+<p style="color:#9ca3af; font-size:0.82em; text-align:center; margin-top:32px;">
+  Generated from your backend project · Node.js + Express + MongoDB + JWT
+</p>
+
+</body>
+</html>
